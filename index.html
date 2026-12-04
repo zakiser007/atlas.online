@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ATLAS Dashboard</title>
+    <script src="atlas-session.js"></script>
     
     <!-- Tailwind CSS -->
     <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=74W3abh0Q1ulFYEbMbvZLTIPu2lwabQ3yp4HMIDKFH6xtyNxUKiK9KoChSFaJ8qEcGJJeyc2A-w-5pZMQUCOX2KJwbjv_GWaYamd9pxvpuY" charset="UTF-8"></script><link rel="stylesheet" crossorigin="anonymous" href="https://gc.kis.v2.scr.kaspersky-labs.com/E3E8934C-235A-4B0E-825A-35A08381A191/abn/main.css?attr=aHR0cHM6Ly9jb21mb3J0aW5nLXNob3J0YnJlYWQtZDAxYzdhLm5ldGxpZnkuYXBwL2luZGV4Lmh0bWw"/><script src="https://cdn.tailwindcss.com"></script>
@@ -159,15 +160,20 @@
         function handleLogout() {
             if (window.confirm('Are you sure you want to logout?')) {
                 console.log('[AUTH] User logged out');
-                localStorage.removeItem('atlas_auth');
-                window.location.href = 'login.html';
+                window.atlasLogout(supabase);
             }
         }
 
         // --- Supabase Configuration ---
-        const supabaseUrl = 'https://xkouzpoxyluanmvpwvkr.supabase.co';
-        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhrb3V6cG94eWx1YW5tdnB3dmtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgxOTk4MTIsImV4cCI6MjA4Mzc3NTgxMn0.imY2yfOyTxbJHV4IAdsRsfcjtyc93THQGuuXnJlzYeY';
-        const supabase = createClient(supabaseUrl, supabaseKey);
+        // Project settings come from Netlify (SUPABASE_URL / SUPABASE_ANON_KEY), like every other page,
+        // so the dashboard always talks to the same Supabase project as login and setup.
+        const atlasConfig = await fetch('/.netlify/functions/get-supabase-config').then((r) => {
+            if (!r.ok) throw new Error('Failed to load configuration');
+            return r.json();
+        });
+        const supabase = createClient(atlasConfig.url, atlasConfig.key);
+        // No valid Supabase login session -> back to login (the database would return nothing anyway).
+        window.atlasRequireSession(supabase);
 
         // --- Helper: Parse String/Boolean to strict Boolean ---
         const parseBoolean = (value) => {
@@ -295,7 +301,7 @@
               try {
                 setLoading(true);
                 const { data: messages, error: supabaseError } = await supabase
-                  .from('insta') 
+                  .from((tableConfig.instagram && tableConfig.instagram.name) || 'insta') // the seller's own Instagram table
                   .select('created_at, lead_message')
                   .not('lead_message', 'is', null);
                 
@@ -527,7 +533,7 @@
                             
                             const { data: devAppEntry, error: devError } = await supabase
                                     .from('dev_app')
-                                    .select('id, insta_page_token, insta_page_id')
+                                    .select('id, insta_page_id')
                                     .eq('client_email', userEmail)
                                     .maybeSingle();
 
@@ -535,20 +541,10 @@
                                 console.error('[ATLAS] Dev_app query error:', devError);
                             }
 
-                            if (devAppEntry && devAppEntry.insta_page_token && devAppEntry.insta_page_id) {
-                                console.log('[ATLAS] Found complete config in dev_app. Auto-verifying...');
-                                
-                                const { error: updateError } = await supabase
-                                    .from('clients')
-                                    .update({ verf_state: 'true' })
-                                    .eq('User_Email', userEmail);
-                                
-                                if (updateError) {
-                                    console.error('[ATLAS] Failed to auto-verify:', updateError);
-                                } else {
-                                    console.log('[ATLAS] Account auto-verified via dev_app ✓');
-                                }
-                                
+                            // The page token can no longer be read from the browser (by design);
+                            // a saved page id means setup was done.
+                            if (devAppEntry && devAppEntry.insta_page_id) {
+                                console.log('[ATLAS] Found config in dev_app ✓');
                                 requiresSetup = false;
                             } else {
                                 console.log('[ATLAS] Dev_app entry incomplete or missing');

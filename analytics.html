@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ATLAS Analytics</title>
+    <script src="atlas-session.js"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -199,8 +200,7 @@
 
         function handleLogout() {
             if (confirm('Are you sure you want to logout?')) {
-                localStorage.removeItem(AUTH_CONFIG.storageKey);
-                safeRedirect('Logged out');
+                window.atlasLogout();
             }
         }
 
@@ -780,6 +780,7 @@
                     
                     const config = await resp.json();
                     const client = createClient(config.url, config.key);
+                    if (!(await window.atlasRequireSession(client))) return;
                     setSupabaseClient(client);
                 } catch (err) {
                     console.error("Failed to init supabase", err);

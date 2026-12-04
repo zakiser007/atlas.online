@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Instagram Chatbot Manager | Atlas</title>
+    <script src="atlas-session.js"></script>
     
     <!-- Tailwind CSS (CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -426,8 +427,7 @@
         function handleLogout() {
             if (confirm('Are you sure you want to logout?')) {
                 console.log('[AUTH] User logged out');
-                localStorage.removeItem(AUTH_CONFIG.storageKey);
-                window.location.href = AUTH_CONFIG.loginPage;
+                window.atlasLogout(supabaseClient);
             }
         }
 
@@ -528,6 +528,7 @@
                 if (!config.url || !config.key) throw new Error('Invalid config format');
 
                 supabaseClient = window.supabase.createClient(config.url, config.key);
+                if (!(await window.atlasRequireSession(supabaseClient))) return;
                 console.log('[Init] Supabase client initialized securely.');
                 
             } catch (e) {
@@ -830,8 +831,8 @@
                 const { data: clientData, error: clientError } = await safeQuery(() => 
                     supabaseClient
                         .from('clients')
-                        .select('client_insta_webhook, user_email')
-                        .eq('client_name', AUTHENTICATED_USER.client_name) // Using authenticated client_name
+                        .select('client_insta_webhook, User_Email')
+                        .eq('User_Email', AUTHENTICATED_USER.email) // the database only returns your own row anyway
                         .single()
                 );
 
@@ -842,18 +843,13 @@
 
                 const targetWebhookUrl = clientData.client_insta_webhook;
                 // Use DB email, fall back to auth email, finally a placeholder if both missing
-                const targetEmail = clientData.user_email || AUTHENTICATED_USER.email || 'email_not_found';
+                const targetEmail = clientData.User_Email || AUTHENTICATED_USER.email || 'email_not_found';
                 
                 console.log('Sending to dynamic webhook:', targetWebhookUrl);
                 console.log('Included Email:', targetEmail);
 
-                // 2. Determine Next ID for DB
-                const { data: last } = await supabaseClient.from(STATE.tableName).select('id').order('id', {ascending: false}).limit(1).maybeSingle();
-                let nextId = last ? last.id + 1 : 2;
-                if(nextId === 1) nextId = 2;
-
+                // 2. The database assigns the row id (you can't see other sellers' rows to compute it)
                 const payload = {
-                    id: nextId,
                     lead_message: els.inputLead.value,
                     question_message: null,
                     user_email: targetEmail // Save accurate email with broadcast record
@@ -959,14 +955,9 @@
 
         async function executeBan(id) {
             closeModal();
-            // Get Next ID Logic (Simplified)
-            const { data: last } = await supabaseClient.from(STATE.tableName).select('id').order('id', {ascending: false}).limit(1).maybeSingle();
-            let nextId = last ? last.id + 1 : 2;
-            if(nextId === 1) nextId = 2;
-
-            const { error } = await safeQuery(() => 
-                supabaseClient.from(STATE.tableName).insert([{ 
-                    id: nextId, 
+            // The database assigns the row id
+            const { error } = await safeQuery(() =>
+                supabaseClient.from(STATE.tableName).insert([{
                     banned_ids: id,
                     user_email: AUTHENTICATED_USER.email // Associate ban with user email
                 }])

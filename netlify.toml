@@ -1,0 +1,24 @@
+# Netlify settings for the Atlas dashboard (chat-atlas).
+# Plain HTML: nothing to build. The site is the repo root.
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# Keep the database scripts, migrations and bot code off the public site.
+[[redirects]]
+  from = "/supabase/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/scripts/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
